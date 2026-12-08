@@ -101,7 +101,7 @@ function renderMain() {
   $('#latest-issue').textContent = `${draw.issue} 期`;
   $('#latest-date').textContent = draw.date;
   $('#latest-balls').innerHTML = draw.digits.map((digit) => `<span>${digit}</span>`).join('');
-  $('#draw-source').textContent = draw.source;
+  $('#draw-source').textContent = draw.source === '新浪开奖直播' ? '直播结果 · 待复核' : draw.source;
   $('#draw-source').href = draw.url || 'https://www.cwl.gov.cn/html5/ygkj/wqkjgg/fc3d/';
   $('#updated-at').textContent = shanghaiTime(data.updatedAt);
   $('#avg-sum').textContent = data.averageSum.toFixed(1);
@@ -177,7 +177,7 @@ async function openRecord(issue) {
     if (!dialog.open || $('#record-title').textContent !== `${issue} 期结算`) return;
     const draw = row.draw;
     const status = row.kind === 'date-mismatch' ? '锁号日期与官方开奖日期不符，保留锁号档案。' : row.kind === 'draw-only' ? '此期作为首条历史样本。' : `命中 ${counts(row)} / 13 类玩法`;
-    $('#record-content').innerHTML = `<div class="record-meta"><strong>${outcome(draw)}</strong><span>${safe(draw.date)} · 和值 ${total(draw.digits)}</span><span>${kinds[row.kind]} · ${status}</span>${row.lockedAt ? `<span>锁定 ${shanghaiTime(row.lockedAt)}（北京时间）</span>` : ''}</div>${row.result ? `<div class="prediction-grid">${predictionCards(row.prediction, row.result)}</div><h3 class="record-kill-heading">杀号结算</h3><div class="kill-grid">${killCards(row)}</div>` : ''}`;
+    $('#record-content').innerHTML = `<div class="record-meta"><strong>${outcome(draw)}</strong><span>${safe(draw.date)} · 和值 ${total(draw.digits)} · ${safe(draw.source)}${draw.source === '新浪开奖直播' ? '（待复核）' : ''}</span><span>${kinds[row.kind]} · ${status}</span>${row.lockedAt ? `<span>锁定 ${shanghaiTime(row.lockedAt)}（北京时间）</span>` : ''}</div>${row.result ? `<div class="prediction-grid">${predictionCards(row.prediction, row.result)}</div><h3 class="record-kill-heading">杀号结算</h3><div class="kill-grid">${killCards(row)}</div>` : ''}`;
   } catch (error) {
     $('#record-content').textContent = error.message;
   }

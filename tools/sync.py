@@ -24,6 +24,8 @@ CWL = 'https://www.cwl.gov.cn'
 API = CWL + '/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice'
 GD = 'https://www.gdfc.org.cn/lottery/3d'
 JS = 'https://www.jslottery.com'
+BROADCAST_URL = 'https://lotto.sina.cn/open'
+BROADCAST_SOURCE = '新浪开奖直播'
 PAGE_SIZE = 100
 BEIJING = ZoneInfo('Asia/Shanghai')
 CUTOFF = time(20, 30)
@@ -247,21 +249,57 @@ def append_verified(rows, additions, today):
     return rows + additions
 
 
+def broadcast(rows, today):
+    if not rows:
+        raise ValueError('开奖直播需要已有福彩公告作为锚点')
+    page = fetch(BROADCAST_URL)
+    heading = re.search(r'<h3>\s*福彩3D\s*第([0-9]{7})期[（(](\d{4}-\d{2}-\d{2})[）)]\s*</h3>\s*<div>\s*<ul>(.*?)</ul>', page, re.S)
+    if not heading:
+        raise ValueError('开奖直播没有识别到福彩3D开奖结果')
+    issue, stamp, details = heading.groups()
+    balls = re.search(r'<li>\s*开奖号码[：:]\s*([0-9])\s+([0-9])\s+([0-9])\s*</li>', details)
+    if not balls:
+        raise ValueError('开奖直播缺少开奖号码')
+    day = date.fromisoformat(stamp)
+    _, target_day = next_target(rows[-1], closed_days())
+    if day != today or day != target_day:
+        return rows
+    draw = checked_draw(issue, stamp, list(map(int, balls.groups())), BROADCAST_SOURCE, BROADCAST_URL)
+    return append_verified(rows, [draw], today)
+
+
 def backup(rows, now, require):
+    confirmed = [row for row in rows if row['source'] != BROADCAST_SOURCE]
     errors = []
     success = False
     for load in (official_home, provincial, jiangsu):
         try:
-            updated = load(rows, now.date())
+            updated = load(confirmed, now.date())
         except (OSError, ValueError, TypeError, KeyError) as exc:
             errors.append(str(exc))
             print(f'{load.__name__} 暂不可用（{exc}）', file=sys.stderr)
             continue
         success = True
-        if updated != rows or date.fromisoformat(rows[-1]['date']) == now.date():
-            return updated
+        print(f'{load.__name__} 已核验 {updated[-1]["issue"]} 期')
+        if updated != confirmed:
+            combined = {row['issue']: row for row in rows}
+            combined.update({row['issue']: row for row in updated})
+            return validate_sequence(sorted(combined.values(), key=lambda row: row['issue']))
+        if date.fromisoformat(confirmed[-1]['date']) == now.date():
+            return rows
+    if rows and rows[-1]['source'] != BROADCAST_SOURCE and now.time() >= time(21, 17):
+        try:
+            updated = broadcast(rows, now.date())
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            errors.append(str(exc))
+            print(f'broadcast 暂不可用（{exc}）', file=sys.stderr)
+        else:
+            success = True
+            if updated != rows:
+                print(f'{updated[-1]["issue"]} 期已从开奖直播录入，等待福彩公告复核')
+                return updated
     if require and not success:
-        raise RuntimeError('官方开奖来源均不可用：' + ' / '.join(errors))
+        raise RuntimeError('开奖来源均不可用：' + ' / '.join(errors))
     return rows
 
 
@@ -343,7 +381,8 @@ def main():
             rows = backup(initial, now, require=True)
         else:
             _, expected_day = next_target(rows[-1], closed)
-            if now >= datetime.combine(expected_day, time(21, 17), BEIJING) and not args.full:
+            is_provisional = rows[-1]['source'] == BROADCAST_SOURCE
+            if not args.full and (is_provisional or now >= datetime.combine(expected_day, time(21, 17), BEIJING)):
                 rows = backup(rows, now, require=False)
     now = datetime.now(BEIJING)
     if not rows or date.fromisoformat(rows[-1]['date']) > now.date():
