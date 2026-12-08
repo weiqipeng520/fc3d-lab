@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101916">
+  <meta name="description" content="查询福彩3D官方历史开奖，查看开奖前锁定的算法预测、杀号和逐期结算。">
+  <title>三维频谱 · 福彩3D</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar" id="home">
+      <a class="brand" href="#home" aria-label="三维频谱首页">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span><strong>三维频谱</strong><small>福彩 3D 开奖与记录</small></span>
+      </a>
+      <div class="top-meta">
+        <span class="live-dot" aria-hidden="true"></span><span id="sync-status" role="status">正在读取档案</span>
+        <button class="icon-button" id="refresh-button" type="button" aria-label="刷新数据" title="刷新数据">↻</button>
+      </div>
+    </header>
+    <main>
+      <section class="hero-band">
+        <div class="hero-copy">
+          <h1>福彩 3D<br><span>开奖与预测</span></h1>
+          <p>查看开奖前锁定的号码和每一期的结算。</p>
+          <button class="text-button" id="latest-record" type="button" disabled>查看最新结算 →</button>
+        </div>
+        <div class="draw-terminal" aria-label="最近一期开奖号码">
+          <div class="terminal-heading"><strong>最近一期</strong><a class="terminal-live" id="draw-source" target="_blank" rel="noopener noreferrer" href="https://www.cwl.gov.cn/html5/ygkj/wqkjgg/fc3d/">中国福彩网 ↗</a></div>
+          <div class="draw-balls" id="latest-balls"><span>·</span><span>·</span><span>·</span></div>
+          <div class="terminal-footer"><span id="latest-issue">—</span><span id="latest-date">—</span></div>
+          <div class="scanline" aria-hidden="true"></div>
+        </div>
+      </section>
+      <p class="disclaimer">开奖是随机的，算法结果仅供统计研究。</p>
+      <section class="summary-grid" aria-label="数据摘要">
+        <div class="summary-item"><span class="summary-label">已收录期数</span><strong id="draw-count">—</strong><small id="date-range">官方历史记录</small></div>
+        <div class="summary-item"><span class="summary-label">次期期号（预计）</span><strong id="next-issue">—</strong><small id="lock-time">等待档案</small></div>
+        <div class="summary-item"><span class="summary-label">近 30 期平均和值</span><strong id="avg-sum">—</strong><small>百位 + 十位 + 个位</small></div>
+        <div class="summary-item"><span class="summary-label">开奖档案更新</span><strong id="updated-at">—</strong><small>北京时间</small></div>
+      </section>
+      <nav class="section-tabs" aria-label="主要内容">
+        <button class="tab-button is-active" data-view="forecast" aria-controls="view-forecast" aria-pressed="true" type="button">玩法预测</button>
+        <button class="tab-button" data-view="kills" aria-controls="view-kills" aria-pressed="false" type="button">杀号</button>
+        <button class="tab-button" data-view="history" aria-controls="view-history" aria-pressed="false" type="button">逐期档案</button>
+      </nav>
+      <section class="view-panel" id="view-forecast" aria-labelledby="forecast-title">
+        <div class="section-heading"><div><h2 id="forecast-title">当期玩法预测</h2><p>查看 13 类玩法的算法候选。</p></div><span class="lock-badge" id="forecast-badge">读取锁定记录</span></div>
+        <div class="issue-strip"><span>目标期号</span><strong id="forecast-issue">—</strong><span id="forecast-history"></span></div>
+        <div class="prediction-grid" id="prediction-grid"><div class="loading-line">正在读取锁定档案…</div></div>
+      </section>
+      <section class="view-panel" id="view-kills" aria-labelledby="kill-title" hidden>
+        <div class="section-heading"><div><h2 id="kill-title">杀号 1 至 7 码</h2><p>每档增加一个排除数字。全部未开出记为排除成功。</p></div></div>
+        <div class="issue-strip"><span>目标期号</span><strong id="kill-issue">—</strong></div>
+        <div class="kill-grid" id="kill-grid"><div class="loading-line">正在读取杀号档案…</div></div>
+      </section>
+      <section class="view-panel" id="view-history" aria-labelledby="history-title" hidden>
+        <div class="section-heading"><div><h2 id="history-title">逐期档案</h2><p>点期号查看每种玩法和杀号档位的结算。</p></div><a class="text-button" href="./data/draws.csv" download="福彩3D历史开奖.csv">导出开奖 ↓</a></div>
+        <p class="history-summary" id="history-summary" aria-live="polite"></p>
+        <p class="history-summary" id="archive-note"></p>
+        <div class="history-controls">
+          <label>搜索期号或号码<input id="history-search" type="search" placeholder="例如 2026327 或 768" autocomplete="off" inputmode="numeric"></label>
+          <label>年份<select id="history-year"><option value="all">全部年份</option></select></label>
+          <label>记录类型<select id="history-kind"><option value="all">全部记录</option><option value="live">开奖前锁定</option><option value="backtest">历史回测</option></select></label>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th scope="col">期号</th><th scope="col">日期</th><th scope="col">开奖号</th><th scope="col">记录类型</th><th scope="col">玩法命中</th></tr></thead><tbody id="history-body"><tr><td colspan="5">正在读取档案…</td></tr></tbody></table></div>
+        <div class="pagination"><button class="page-button" id="previous-page" type="button" disabled>← 上一页</button><span id="page-label">第 1 页</span><button class="page-button" id="next-page" type="button" disabled>下一页 →</button></div>
+      </section>
+    </main>
+    <footer class="site-footer"><span>历史回测逐期使用开奖前已有的样本。</span><a href="https://www.cwl.gov.cn/html5/ygkj/wqkjgg/fc3d/" target="_blank" rel="noopener noreferrer">中国福彩网往期开奖 ↗</a><a href="https://www.zhcw.com/c/2019-08-14/557268.shtml" target="_blank" rel="noopener noreferrer">福彩3D玩法规则 ↗</a></footer>
+  </div>
+  <dialog id="record-dialog" aria-labelledby="record-title">
+    <header class="record-header"><h2 id="record-title">期次详情</h2><form method="dialog"><button class="icon-button" type="submit" aria-label="关闭详情">×</button></form></header>
+    <div id="record-content"></div>
+  </dialog>
+</body>
+</html>

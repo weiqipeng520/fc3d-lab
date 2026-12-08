@@ -1,0 +1,70 @@
+name: 福彩3D · 同步与发布
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # UTC below. Check around and after the 21:15 Beijing draw.
+    - cron: '17,22,27,32,37,42,47,52,57 13 * * *'
+    - cron: '7,22,47 14 * * *'
+    - cron: '19 2,11,17,23 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: fc3d-publish
+  cancel-in-progress: false
+
+env:
+  FC3D_CLOSED_DAYS: ${{ vars.FC3D_CLOSED_DAYS }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 验证结算与锁号
+        run: python -B -m unittest discover -s tests -v
+      - name: 同步官方开奖与锁号
+        id: sync
+        continue-on-error: true
+        run: python -B tools/sync.py
+      - name: 保留原档案
+        if: steps.sync.outcome == 'failure'
+        run: |
+          echo '::warning::官方来源暂不可用，本次使用已提交的档案。'
+          git restore --source=HEAD --worktree -- data store
+          git clean -fd -- data/ store/
+      - name: 保存官方档案和锁号
+        if: steps.sync.outcome == 'success'
+        run: |
+          git add -- data store
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m '更新福彩3D开奖与锁号'
+            git push origin HEAD:main
+          fi
+      - name: 构建 Pages 网站
+        run: python -B tools/build.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
+        id: deployment
+      - if: github.event_name == 'schedule' && steps.sync.outcome == 'failure'
+        name: 记录自动同步失败
+        run: exit 1

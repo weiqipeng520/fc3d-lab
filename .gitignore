@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+__pycache__/
+_site/
+data/history-*.json
+store/predictions/
+store/summary.json
