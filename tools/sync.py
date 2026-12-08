@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 from datetime import date, datetime, time, timedelta, timezone
 from hashlib import sha256
+from html import unescape
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo
@@ -22,6 +23,7 @@ LOCKS = ROOT / 'store' / 'locks'
 CWL = 'https://www.cwl.gov.cn'
 API = CWL + '/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice'
 GD = 'https://www.gdfc.org.cn/lottery/3d'
+JS = 'https://www.jslottery.com'
 PAGE_SIZE = 100
 BEIJING = ZoneInfo('Asia/Shanghai')
 CUTOFF = time(20, 30)
@@ -182,6 +184,87 @@ def provincial(rows, today):
     return rows + additions
 
 
+def official_home(rows, today):
+    if not rows:
+        raise ValueError('全国福彩首页需要已有档案作为锚点')
+    html = fetch(CWL + '/html5/')
+    match = re.search(r'class="fcBlue-dom">\[([0-9]),([0-9]),([0-9])\]</div>\s*'
+                      r'<div class="fcQh-dom">([0-9]{7})</div>.*?'
+                      r'class="fcXqLink-dom">(/html5/c/[0-9/]+\.shtml)</div>', html, re.S)
+    if not match:
+        raise ValueError('全国福彩首页未找到期号')
+    *digits, issue, path = match.groups()
+    digits = list(map(int, digits))
+    last = rows[-1]
+    if issue == last['issue'] and digits == last['digits']:
+        return rows
+    url = CWL + path
+    detail = fetch(url)
+    stamp = re.search(r'开奖日期[：:]\s*(\d{4}-\d{2}-\d{2})', detail)
+    balls = list(map(int, re.findall(r'class="ballText">\s*([0-9])\s*</div>', detail)))
+    if not stamp or f'第{issue}期' not in detail or digits != balls:
+        raise ValueError('全国福彩公告与首页数据不一致')
+    draw = checked_draw(issue, stamp[1], digits, '中国福彩网', url)
+    return append_verified(rows, [draw], today)
+
+
+def jiangsu(rows, today):
+    if not rows:
+        raise ValueError('江苏福彩需要已有档案作为锚点')
+    html = fetch(JS + '/winning_history_a?locale=zh-CN&lottery_type_id=9')
+    entries = dict(re.findall(r'href="(/winning_detail\?id=[0-9]+&amp;locale=zh-CN)"[^>]*>'
+                              r'[^<]*福彩3D[^<]*?第([0-9]{7})期开奖公告', html))
+    links = {issue: JS + unescape(link) for link, issue in entries.items()}
+    if rows[-1]['issue'] not in links:
+        raise ValueError('江苏福彩没有可核对的期号锚点')
+    start = rows[-1]['issue']
+    additions = []
+    for issue in sorted(i for i in links if i >= start):
+        url = links[issue]
+        detail = fetch(url)
+        stamp = re.search(r'开奖日期[：:]\s*(\d{4})年(\d{1,2})月(\d{1,2})日', detail)
+        table = re.search(r'开奖号码[：:].*?<table.*?<tbody>(.*?)</tbody>', detail, re.S)
+        if not stamp or not table or not re.search(r'开奖公告第\s*' + issue + r'\s*期', detail):
+            raise ValueError(f'江苏福彩公告结构异常 {issue}')
+        cells = re.findall(r'<td[^>]*>(.*?)</td>', table[1], re.S)
+        digits = [int(re.sub(r'<[^>]+>', '', cell).strip()) for cell in cells]
+        draw = checked_draw(issue, date(*map(int, stamp.groups())).isoformat(), digits, '江苏福彩', url)
+        if issue == start:
+            if (draw['date'], draw['digits']) != (rows[-1]['date'], rows[-1]['digits']):
+                raise ValueError('江苏福彩锚点日期或号码与存档不符')
+        else:
+            additions.append(draw)
+    return append_verified(rows, additions, today)
+
+
+def append_verified(rows, additions, today):
+    last = rows[-1]
+    for row in additions:
+        day = date.fromisoformat(row['date'])
+        if row['issue'] != successor(last['issue'], day) or not date.fromisoformat(last['date']) < day <= today:
+            raise ValueError(f'公告有断档或日期异常 {row["issue"]}')
+        last = row
+    return rows + additions
+
+
+def backup(rows, now, require):
+    errors = []
+    success = False
+    for load in (official_home, provincial, jiangsu):
+        try:
+            updated = load(rows, now.date())
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            errors.append(str(exc))
+            print(f'{load.__name__} 暂不可用（{exc}）', file=sys.stderr)
+            continue
+        success = True
+        if updated != rows or date.fromisoformat(rows[-1]['date']) == now.date():
+            return updated
+    if require and not success:
+        raise RuntimeError('官方开奖来源均不可用：' + ' / '.join(errors))
+    return rows
+
+
 def closed_days():
     return {date.fromisoformat(part.strip()) for part in os.environ.get('FC3D_CLOSED_DAYS', '').split(',') if part.strip()}
 
@@ -256,16 +339,12 @@ def main():
         except (OSError, ValueError, KeyError, TypeError) as exc:
             if args.full:
                 raise
-            print(f'中国福彩网暂不可用（{exc}），核对广东福彩公告', file=sys.stderr)
-            rows = provincial(initial, now.date())
+            print(f'全国历史接口暂不可用（{exc}），查阅官方网页公告', file=sys.stderr)
+            rows = backup(initial, now, require=True)
         else:
-            # Prefer the national result. Check the backup only when the expected result is late.
             _, expected_day = next_target(rows[-1], closed)
-            if now >= datetime.combine(expected_day, time(21, 20), BEIJING) and not args.full:
-                try:
-                    rows = provincial(rows, now.date())
-                except (OSError, ValueError) as exc:
-                    print(f'广东福彩备用检查暂不可用（{exc}）', file=sys.stderr)
+            if now >= datetime.combine(expected_day, time(21, 17), BEIJING) and not args.full:
+                rows = backup(rows, now, require=False)
     now = datetime.now(BEIJING)
     if not rows or date.fromisoformat(rows[-1]['date']) > now.date():
         raise ValueError('没有可用的官方档案，或收到未来开奖日期')
