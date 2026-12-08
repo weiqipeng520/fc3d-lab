@@ -114,7 +114,7 @@ function renderMain() {
   $('#latest-record').textContent = `查看 ${draw.issue} 期结算`;
   $('#latest-record').disabled = false;
   $('#sync-status').textContent = '档案已加载';
-  $('#archive-note').textContent = data.gaps.length ? `中国福彩网 ${data.gaps.map(({ year, count }) => `${year} 年缺 ${count} 期`).join('、')}。` : '';
+  $('#archive-note').textContent = data.gaps.length ? `档案缺期：${data.gaps.map(({ year, count }) => `${year} 年 ${count} 期`).join('、')}。` : '';
   $('#history-summary').textContent = `${number.format(data.total)} 期官方结果 · ${number.format(data.liveCount)} 期正式锁号已结算`;
   const select = $('#history-year');
   select.innerHTML = '<option value="all">全部年份</option>' + data.years.map((year) => `<option value="${year}">${year} 年</option>`).join('');
