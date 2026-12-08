@@ -29,7 +29,8 @@ class ForecastTests(unittest.TestCase):
                           guessTwoD={'same': ['00', '22'], 'different': ['02', '01']},
                           bao3=['020', '002'], bao6=['012'], tongxuan=['020', '021', '200'],
                           sum=[2], bigSmall='小', parity='全偶')
-        r = model.settle(self.picks, [9, 0, 4, 2], [0, 2, 0])
+        kill_order = [9, 0, 4, 2]
+        r = model.settle(self.picks, kill_order, [0, 2, 0])
         self.assertEqual(r['direct'], [])
         self.assertEqual(r['group3'], ['002'])
         self.assertEqual(r['group6'], [])
@@ -40,7 +41,23 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(r['bao3'], {'020': '全中', '002': '组中'})
         self.assertEqual(r['tongxuan'], {'020': 1, '021': 2})
         self.assertEqual(r['kill'], [0, 2])
+        expected_kills = {str(size): [digit for digit in kill_order[:size] if digit in {0, 2}]
+                          for size in range(1, len(kill_order) + 1)}
+        self.assertEqual(r['killBySize'], expected_kills)
         self.assertTrue(r['bigSmall'] and r['parity'])
+        self.assertEqual(r['hitGames'], [
+            '组选（三／六）', '定位胆 1D', '任选二 2D', '猜 1D', '猜 2D',
+            '通选', '和值', '包选（三／六）', '猜大小', '猜奇偶',
+        ])
+        self.assertEqual(r['hitGames'], [item['name'] for item in r['playHits'] if item['hit']])
+        self.assertTrue(all(item['detail'] for item in r['playHits'] if item['hit']))
+        self.assertFalse(any(item['hit'] for item in r['playHits'] if item['name'] in {'单选（直选）', '猜三同', '拖拉机'}))
+        self.assertFalse(r['threeSame'])
+        self.assertFalse(r['tractor'])
+        self.picks['threeSame'] = ['000']
+        self.assertTrue(model.settle(self.picks, [], [0, 0, 0])['threeSame'])
+        self.picks['tractor'] = ['012']
+        self.assertTrue(model.settle(self.picks, [], [0, 1, 2])['tractor'])
         self.assertIn('012', model.TRACTORS)
         self.assertTrue({'890', '098', '901', '109'}.isdisjoint(model.TRACTORS))
         self.assertFalse(model.settle(self.picks, [], [1, 2, 1])['parity'])

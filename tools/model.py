@@ -87,6 +87,44 @@ def forecast(history):
     return picks, kill_order
 
 
+def play_hit_summaries(result, digits):
+    """Persist named, auditable hit results for all thirteen published game types."""
+    positions = ('百位', '十位', '个位')
+    total = sum(digits)
+    size = '大' if total >= 19 else '小' if total <= 8 else '中段'
+    parity_pattern = ''.join('奇' if digit % 2 else '偶' for digit in digits)
+    parity_type = '全奇' if all(digit % 2 for digit in digits) else '全偶' if not any(digit % 2 for digit in digits) else '混合'
+    one_d_details = [f'{positions[pos]} {digits[pos]}' for pos, values in enumerate(result['oneD']) if values]
+    two_d_details = [
+        f"{' + '.join(positions[pos] for pos in pair)} {digits[pair[0]]}{digits[pair[1]]}"
+        for pair, values in zip(POSITIONS, result['twoD']) if values
+    ]
+    guess_1d_details = [f'{digit}（出现 {count} 次）' for digit, count in result['guessOneD'].items()]
+    guess_2d_details = [
+        *(f'两同号 {ticket}' for ticket in result['guessTwoD']['same']),
+        *(f'两不同号 {ticket}' for ticket in result['guessTwoD']['different']),
+    ]
+    entries = [
+        ('单选（直选）', bool(result['direct']), result['direct']),
+        ('组选（三／六）', bool(result['group3'] or result['group6']),
+         [*(f'组三 {group}' for group in result['group3']), *(f'组六 {group}' for group in result['group6'])]),
+        ('定位胆 1D', bool(one_d_details), one_d_details),
+        ('任选二 2D', bool(two_d_details), two_d_details),
+        ('猜 1D', bool(guess_1d_details), guess_1d_details),
+        ('猜 2D', bool(guess_2d_details), guess_2d_details),
+        ('通选', bool(result['tongxuan']), [f'{ticket}（通选 {tier}）' for ticket, tier in result['tongxuan'].items()]),
+        ('和值', bool(result['sum']), result['sum']),
+        ('包选（三／六）', bool(result['bao3'] or result['bao6']),
+         [*(f'包选三 {ticket}：{tier}' for ticket, tier in result['bao3'].items()),
+          *(f'包选六 {ticket}：{tier}' for ticket, tier in result['bao6'].items())]),
+        ('猜大小', result['bigSmall'], [f'和值 {total}，{size}'] if result['bigSmall'] else []),
+        ('猜奇偶', result['parity'], [f'{parity_pattern}（{parity_type}）'] if result['parity'] else []),
+        ('猜三同', result['threeSame'], [''.join(map(str, digits))] if result['threeSame'] else []),
+        ('拖拉机', result['tractor'], [''.join(map(str, digits))] if result['tractor'] else []),
+    ]
+    return [{'name': name, 'hit': bool(hit), 'detail': detail} for name, hit, detail in entries]
+
+
 def settle(picks, kills, digits):
     actual, key, _, total = describe(digits)
     counts = Counter(actual)
@@ -101,7 +139,7 @@ def settle(picks, kills, digits):
 
     parity = ('全奇' if digits[0] % 2 else '全偶') if all(d % 2 == digits[0] % 2 for d in digits) else None
     size = '大' if total >= 19 else '小' if total <= 8 else None
-    return {
+    result = {
         'direct': [actual] if actual in picks['direct'] else [],
         'group3': [key] if key in picks['group3'] else [],
         'group6': [key] if key in picks['group6'] else [],
@@ -118,8 +156,15 @@ def settle(picks, kills, digits):
         'bao3': bao(picks['bao3']),
         'bao6': bao(picks['bao6']),
         'bigSmall': size == picks['bigSmall'],
-        'threeSame': len(counts) == 1,
-        'tractor': actual in TRACTORS,
+        'threeSame': actual in picks['threeSame'],
+        'tractor': actual in picks['tractor'],
         'parity': parity == picks['parity'],
         'kill': [digit for digit in kills if digit in digits],
+        'killBySize': {
+            str(size): [digit for digit in kills[:size] if digit in digits]
+            for size in range(1, len(kills) + 1)
+        },
     }
+    result['playHits'] = play_hit_summaries(result, digits)
+    result['hitGames'] = [item['name'] for item in result['playHits'] if item['hit']]
+    return result

@@ -73,20 +73,45 @@ function predictionCards(picks, r) {
 
 function killCards(row) {
   return row.kill.map((_, index) => {
-    const picked = row.kill.slice(0, index + 1);
-    const hit = picked.filter((digit) => row.result?.kill.includes(digit));
-    const label = row.result ? (hit.length ? `<span class="status-no">× 开出 ${hit.join('、')}</span>` : '<span class="status-ok">✓ 排除成功</span>') : pending;
-    return `<article class="kill-card"><div class="card-top"><h3>杀 ${index + 1} 码</h3>${label}</div>${chips(picked, [], { digits: true, missed: hit })}</article>`;
+    const size = index + 1;
+    const picked = row.kill.slice(0, size);
+    const result = row.result?.killBySize?.[String(size)] ?? (row.result ? row.result.kill.filter((digit) => picked.includes(digit)) : null);
+    const label = result == null ? pending : (result.length ? `<span class="status-no">× 杀中 ${result.join('、')}</span>` : '<span class="status-ok">✓ 全排</span>');
+    return `<article class="kill-card"><div class="card-top"><h3>杀号 ${size} 码</h3>${label}</div>${chips(picked, [], { digits: true, missed: result || [] })}</article>`;
   }).join('');
 }
 
+function hitSummary(row) {
+  if (!row.result) return '<p class="hit-summary pending">本期尚未开奖</p>';
+  const plays = row.result.playHits?.filter((item) => item.hit) ?? [];
+  const killHits = row.result.killBySize ?? {};
+  const anyKill = Object.values(killHits).some((hits) => hits.length);
+  const playNames = plays.map((item) => item.name);
+  const title = playNames.length ? `命中玩法（${plays.length}）：${playNames.join('、')}` : '未命中玩法。';
+  const playList = plays.length
+    ? `<ul class="hit-play-list">${plays.map((item) => `<li><strong>${safe(item.name)}</strong><span>${safe(item.detail.join('、'))}</span></li>`).join('')}</ul>`
+    : '';
+  const kills = Object.entries(killHits)
+    .filter(([, hits]) => hits.length)
+    .map(([size, hits]) => `<span class="kill-hit-chip">杀号 ${safe(size)} 码：开出 ${hits.map(safe).join('、')}</span>`);
+  const killSummary = kills.length
+    ? `<div class="kill-hit-list"><strong>杀号命中：</strong>${kills.join('')}</div>`
+    : `<p class="kill-summary ${anyKill ? 'hit' : 'miss'}">${anyKill ? '杀号命中' : '杀号未命中：1–7 码均未开出'}</p>`;
+  return `<section class="hit-summary"><h3>${title}</h3>${playList}${killSummary}</section>`;
+}
+
 function counts(row) {
-  const r = row.result;
-  if (!r) return 0;
-  return [r.direct.length, r.group3.length || r.group6.length, r.oneD.some((a) => a.length),
-    Object.keys(r.guessOneD).length, r.twoD.some((a) => a.length), r.guessTwoD.same.length || r.guessTwoD.different.length,
-    Object.keys(r.tongxuan).length, r.sum.length, Object.keys(r.bao3).length || Object.keys(r.bao6).length,
-    r.bigSmall, r.threeSame, r.tractor, r.parity].filter(Boolean).length;
+  return row.result?.playHits?.filter((item) => item.hit).length ?? 0;
+}
+
+function historyHitSummary(row) {
+  if (!row.result) return '—';
+  const plays = row.result.hitGames || row.result.playHits?.filter((item) => item.hit).map((item) => item.name) || [];
+  const kills = row.result.killBySize || {};
+  const sizes = Object.entries(kills).filter(([, hits]) => hits.length);
+  const details = sizes.map(([size, hits]) => `杀号 ${size} 码：开出 ${hits.join('、')}`).join('；');
+  if (!plays.length && !sizes.length) return '未命中';
+  return [...plays, details].filter(Boolean).join('；');
 }
 
 function renderMain() {
@@ -114,6 +139,8 @@ function renderMain() {
   $('#kill-grid').innerHTML = row ? killCards(row) : '<div class="loading-line">本期暂无锁定的杀号名单。</div>';
   $('#latest-record').textContent = `查看 ${draw.issue} 期结算`;
   $('#latest-record').disabled = false;
+  $('#latest-hit-summary').innerHTML = hitSummary(latest);
+  $('#latest-kill-results').innerHTML = latest.result ? killCards(latest) : '';
   $('#sync-status').textContent = '档案已加载';
   $('#archive-note').textContent = data.gaps.length ? `档案缺期：${data.gaps.map(({ year, count }) => `${year} 年 ${count} 期`).join('、')}。` : '';
   $('#history-summary').textContent = `${number.format(data.total)} 期官方结果 · ${number.format(data.liveCount)} 期正式锁号已结算`;
@@ -156,8 +183,7 @@ async function renderHistory() {
     }
     $('#history-body').innerHTML = visible.map((row) => {
       const draw = row.draw;
-      const hits = row.result ? `${counts(row)} / 13` : '—';
-      return `<tr><td><button type="button" class="record-button" data-issue="${row.issue}">${row.issue}</button></td><td>${safe(draw.date)}</td><td><span class="draw-cell">${draw.digits.map((digit) => `<span class="mini-ball">${digit}</span>`).join('')}</span></td><td>${kinds[row.kind]}</td><td>${hits}</td></tr>`;
+      return `<tr><td><button type="button" class="record-button" data-issue="${row.issue}">${row.issue}</button></td><td>${safe(draw.date)}</td><td><span class="draw-cell">${draw.digits.map((digit) => `<span class="mini-ball">${digit}</span>`).join('')}</span></td><td>${kinds[row.kind]}</td><td class="history-hits">${safe(historyHitSummary(row))}</td></tr>`;
     }).join('') || '<tr><td colspan="5">没有符合条件的记录</td></tr>';
     $('#page-label').textContent = `第 ${page} 页`;
     $('#previous-page').disabled = page <= 1;
@@ -178,7 +204,7 @@ async function openRecord(issue) {
     if (!dialog.open || $('#record-title').textContent !== `${issue} 期结算`) return;
     const draw = row.draw;
     const status = row.kind === 'date-mismatch' ? '锁号日期与官方开奖日期不符，保留锁号档案。' : row.kind === 'draw-only' ? '此期作为首条历史样本。' : `命中 ${counts(row)} / 13 类玩法`;
-    $('#record-content').innerHTML = `<div class="record-meta"><strong>${outcome(draw)}</strong><span>${safe(draw.date)} · 和值 ${total(draw.digits)} · ${safe(draw.source)}${draw.source === '新浪开奖直播' ? '（待复核）' : ''}</span><span>${kinds[row.kind]} · ${status}</span>${row.lockedAt ? `<span>锁定 ${shanghaiTime(row.lockedAt)}（北京时间）</span>` : ''}</div>${row.result ? `<div class="prediction-grid">${predictionCards(row.prediction, row.result)}</div><h3 class="record-kill-heading">杀号结算</h3><div class="kill-grid">${killCards(row)}</div>` : ''}`;
+    $('#record-content').innerHTML = `<div class="record-meta"><strong>${outcome(draw)}</strong><span>${safe(draw.date)} · 和值 ${total(draw.digits)} · ${safe(draw.source)}${draw.source === '新浪开奖直播' ? '（待复核）' : ''}</span><span>${kinds[row.kind]} · ${status}</span>${row.lockedAt ? `<span>锁定 ${shanghaiTime(row.lockedAt)}（北京时间）</span>` : ''}</div>${hitSummary(row)}${row.result ? `<div class="prediction-grid">${predictionCards(row.prediction, row.result)}</div><h3 class="record-kill-heading">杀号结算</h3><div class="kill-grid">${killCards(row)}</div>` : ''}`;
   } catch (error) {
     $('#record-content').textContent = error.message;
   }
