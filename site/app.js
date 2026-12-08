@@ -22,10 +22,11 @@ function mark(hit) {
   return hit ? '<span class="status-ok">✓ 命中</span>' : '<span class="status-no">× 未命中</span>';
 }
 
-function chips(values, selected = [], { digits = false, missed = [] } = {}) {
-  return `<div class="number-list">${values.map((value) => {
+function chips(values, selected = [], { digits = false, missed = [], showFirstPick = false } = {}) {
+  return `<div class="number-list">${values.map((value, index) => {
     const color = missed.includes(value) ? ' miss' : selected.includes(value) ? ' hit' : '';
-    return `<span class="number-chip${digits ? ' digit' : ''}${color}">${safe(value)}</span>`;
+    const first = showFirstPick && index === 0;
+    return `<span class="number-chip${digits ? ' digit' : ''}${first ? ' first-pick' : ''}${color}">${first ? '<small>模型首选</small> ' : ''}${safe(value)}</span>`;
   }).join('')}</div>`;
 }
 
@@ -52,7 +53,7 @@ function detailPicks(values, matches, suffix, activeMatches = Object.keys(matche
 function predictionCards(picks, r) {
   const matches = (key) => r?.[key] ? Object.keys(r[key]) : [];
   return [
-    card('单选（直选）', '百、十、个位按顺序比对。', chips(picks.direct, r?.direct), anyMatch(r?.direct), true),
+    card('单选（直选）', '百、十、个位按顺序比对。', chips(picks.direct, r?.direct, { showFirstPick: true }), anyMatch(r?.direct), true),
     card('组选三', '恰有一对相同数字，顺序不限。', chips(picks.group3, r?.group3), anyMatch(r?.group3)),
     card('组选六', '三个数字各异，顺序不限。', chips(picks.group6, r?.group6), anyMatch(r?.group6)),
     card('1D 定位一位', '各位置单独结算。', lines(picks.oneD, ['百位', '十位', '个位'], r?.oneD), r && r.oneD.some((values) => values.length), true),

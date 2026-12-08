@@ -137,7 +137,7 @@ h1 span { color: var(--acid); }
 .card-caption { margin-top: 4px; font-size: 12px; color: var(--muted); }
 .number-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .number-chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 33px; min-height: 30px; padding: 2px 7px; border: 1px solid #557065; background: var(--raised); font: 600 13px/1.3 var(--mono); }
-.number-chip.digit { border-color: #6c8152; color: var(--acid); }
+.number-chip.digit, .number-chip.first-pick { border-color: #6c8152; color: var(--acid); }
 .number-chip.hit { color: #10291f; background: var(--mint); border-color: var(--mint); }
 .number-chip.miss { color: var(--red); border-color: var(--red); background: #452421; }
 .number-chip small { font-size: 10px; }
