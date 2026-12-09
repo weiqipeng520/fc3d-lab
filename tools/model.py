@@ -3,7 +3,9 @@ from collections import Counter
 from itertools import combinations, product
 from math import prod
 
-MODEL = 'position-frequency-v2'
+LEGACY_MODEL = 'position-frequency-v2'
+MODEL = 'position-frequency-v3'
+SUPPORTED_MODELS = frozenset({LEGACY_MODEL, MODEL})
 POSITIONS = ((0, 1), (0, 2), (1, 2))
 TRACTORS = frozenset(str(n) + str(n + 1) + str(n + 2) for n in range(8))
 TRACTORS |= frozenset(text[::-1] for text in TRACTORS)
@@ -15,16 +17,37 @@ def describe(digits):
 
 
 OUTCOMES = tuple((digits, *describe(digits)) for digits in product(range(10), repeat=3))
+TONGXUAN_COVERAGE = {
+    text: frozenset(text[:pos] + str(digit) + text[pos + 1:]
+                    for pos in range(3) for digit in range(10))
+    for _, text, *_ in OUTCOMES
+}
 
 
-def position_scores(history):
+def tongxuan_picks(ranked_numbers):
+    """Take eight candidates with pairwise disjoint sets of winning outcomes."""
+    picks = []
+    covered = set()
+    for ticket in ranked_numbers:
+        outcomes = TONGXUAN_COVERAGE[ticket]
+        if covered.isdisjoint(outcomes):
+            picks.append(ticket)
+            covered.update(outcomes)
+        if len(picks) == 8:
+            break
+    return picks
+
+
+def position_scores(history, windows=None, prior=2):
+    if windows is None:
+        windows = ((80, 0.55), (365, 0.30), (len(history), 0.15))
     scores = [[0.0] * 10 for _ in range(3)]
-    for size, weight in ((80, 0.55), (365, 0.30), (len(history), 0.15)):
+    for size, weight in windows:
         sample = history[-size:]
         for pos, values in enumerate(scores):
             counts = Counter(row['digits'][pos] for row in sample)
             for digit in range(10):
-                values[digit] += weight * (counts[digit] + 2) / (len(sample) + 20)
+                values[digit] += weight * (counts[digit] + prior) / (len(sample) + 10 * prior)
     return scores
 
 
@@ -32,8 +55,13 @@ def ranked(values, score):
     return sorted(values, key=lambda value: (-round(score(value), 12), value))
 
 
-def forecast(history):
-    scores = position_scores(history)
+def forecast(history, model=MODEL):
+    return forecast_from_scores(position_scores(history), model)
+
+
+def forecast_from_scores(scores, model=MODEL):
+    if model not in SUPPORTED_MODELS:
+        raise ValueError(f'未知模型 {model}')
     positional = [ranked(range(10), values.__getitem__)[:4] for values in scores]
     presence = [1 - prod(1 - values[digit] for values in scores) for digit in range(10)]
     digit_order = ranked(range(10), presence.__getitem__)
@@ -62,8 +90,9 @@ def forecast(history):
         pairs = ranked(product(range(10), repeat=2), lambda pair: scores[left][pair[0]] * scores[right][pair[1]])
         two_d.append([''.join(map(str, pair)) for pair in pairs[:8]])
     favored = digit_order[:4]
+    ranked_numbers = [row[1] for row in combos]
     picks = {
-        'direct': [row[1] for row in combos[:12]],
+        'direct': ranked_numbers[:12],
         'group3': list(grouped[2])[:8],
         'group6': list(grouped[3])[:8],
         'oneD': positional,
@@ -73,7 +102,7 @@ def forecast(history):
             'same': [str(digit) * 2 for digit in favored],
             'different': [f'{a}{b}' for a, b in combinations(sorted(favored), 2)],
         },
-        'tongxuan': [row[1] for row in combos[:8]],
+        'tongxuan': tongxuan_picks(ranked_numbers) if model == MODEL else ranked_numbers[:8],
         'sum': ranked(totals, totals.__getitem__)[:6],
         'bao3': list(grouped[2].values())[:6],
         'bao6': list(grouped[3].values())[:6],
@@ -106,17 +135,17 @@ def play_hit_summaries(result, digits):
     ]
     entries = [
         ('单选（直选）', bool(result['direct']), result['direct']),
-        ('组选（三／六）', bool(result['group3'] or result['group6']),
-         [*(f'组三 {group}' for group in result['group3']), *(f'组六 {group}' for group in result['group6'])]),
+        ('组选三' if result['group3'] else '组选六' if result['group6'] else '组选',
+         bool(result['group3'] or result['group6']), result['group3'] or result['group6']),
         ('定位胆 1D', bool(one_d_details), one_d_details),
         ('任选二 2D', bool(two_d_details), two_d_details),
         ('猜 1D', bool(guess_1d_details), guess_1d_details),
         ('猜 2D', bool(guess_2d_details), guess_2d_details),
         ('通选', bool(result['tongxuan']), [f'{ticket}（通选 {tier}）' for ticket, tier in result['tongxuan'].items()]),
         ('和值', bool(result['sum']), result['sum']),
-        ('包选（三／六）', bool(result['bao3'] or result['bao6']),
-         [*(f'包选三 {ticket}：{tier}' for ticket, tier in result['bao3'].items()),
-          *(f'包选六 {ticket}：{tier}' for ticket, tier in result['bao6'].items())]),
+        ('包选三' if result['bao3'] else '包选六' if result['bao6'] else '包选',
+         bool(result['bao3'] or result['bao6']),
+         [f'{ticket}（{tier}）' for ticket, tier in (result['bao3'] or result['bao6']).items()]),
         ('猜大小', result['bigSmall'], [f'和值 {total}，{size}'] if result['bigSmall'] else []),
         ('猜奇偶', result['parity'], [f'{parity_pattern}（{parity_type}）'] if result['parity'] else []),
         ('猜三同', result['threeSame'], [''.join(map(str, digits))] if result['threeSame'] else []),

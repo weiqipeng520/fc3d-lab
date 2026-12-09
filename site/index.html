@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101916">
   <meta name="description" content="查询福彩3D官方历史开奖，查看开奖前锁定的算法预测、杀号和逐期结算。">
   <title>三维频谱 · 福彩3D</title>
-  <link rel="stylesheet" href="./style.css">
-  <script src="./app.js" defer></script>
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script src="./app.js?v=3" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -26,9 +26,10 @@
         <div class="hero-copy">
           <h1>福彩 3D<br><span>开奖与预测</span></h1>
           <p>查看开奖前锁定的号码和每一期的结算。</p>
-          <button class="text-button" id="latest-record" type="button" disabled>查看最新结算 →</button>
-          <div id="latest-hit-summary" aria-live="polite"></div>
-          <div id="latest-kill-results" aria-label="最近一期杀号结果"></div>
+          <div class="latest-actions" role="group" aria-label="最近一期结算">
+            <button class="text-button" type="button" data-latest-result="play" disabled>玩法命中 →</button>
+            <button class="text-button" type="button" data-latest-result="kill" disabled>杀号结果 →</button>
+          </div>
         </div>
         <div class="draw-terminal" aria-label="最近一期开奖号码">
           <div class="terminal-heading"><strong>最近一期</strong><a class="terminal-live" id="draw-source" target="_blank" rel="noopener noreferrer" href="https://www.cwl.gov.cn/html5/ygkj/wqkjgg/fc3d/">中国福彩网 ↗</a></div>
@@ -68,7 +69,7 @@
           <label>年份<select id="history-year"><option value="all">全部年份</option></select></label>
           <label>记录类型<select id="history-kind"><option value="all">全部记录</option><option value="live">开奖前锁定</option><option value="backtest">历史回测</option></select></label>
         </div>
-        <div class="table-wrap"><table><thead><tr><th scope="col">期号</th><th scope="col">日期</th><th scope="col">开奖号</th><th scope="col">记录类型</th><th scope="col">命中玩法与杀号</th></tr></thead><tbody id="history-body"><tr><td colspan="5">正在读取档案…</td></tr></tbody></table></div>
+        <ul class="history-list" id="history-body" aria-label="开奖记录"><li class="loading-line">正在读取档案…</li></ul>
         <div class="pagination"><button class="page-button" id="previous-page" type="button" disabled>← 上一页</button><span id="page-label">第 1 页</span><button class="page-button" id="next-page" type="button" disabled>下一页 →</button></div>
       </section>
     </main>
@@ -76,7 +77,17 @@
   </div>
   <dialog id="record-dialog" aria-labelledby="record-title">
     <header class="record-header"><h2 id="record-title">期次详情</h2><form method="dialog"><button class="icon-button" type="submit" aria-label="关闭详情">×</button></form></header>
-    <div id="record-content"></div>
+    <div id="record-content">
+      <div class="record-meta" id="record-meta" aria-live="polite"></div>
+      <div id="record-results" hidden>
+        <div class="result-switch" role="group" aria-label="结算类型">
+          <button class="text-button" type="button" data-record-result="play" aria-controls="record-play" aria-pressed="true">玩法命中</button>
+          <button class="text-button" type="button" data-record-result="kill" aria-controls="record-kill" aria-pressed="false">杀号结果</button>
+        </div>
+        <div id="record-play"></div>
+        <div id="record-kill" hidden></div>
+      </div>
+    </div>
   </dialog>
 </body>
 </html>

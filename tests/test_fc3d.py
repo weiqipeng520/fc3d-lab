@@ -23,6 +23,20 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(len(self.picks['twoD']), 3)
         self.assertIn(self.picks['parity'], {'全偶', '全奇'})
 
+    def test_tongxuan_covers_distinct_outcomes_with_same_candidate_count(self):
+        history = [{'digits': [2, 1, 4]}, {'digits': [8, 1, 9]}] * 45
+        old, old_kills = model.forecast(history, model=model.LEGACY_MODEL)
+        current, kills = model.forecast(history)
+        self.assertEqual(kills, old_kills)
+        self.assertEqual(old.keys(), current.keys())
+        for name in old.keys() - {'tongxuan'}:
+            self.assertEqual(current[name], old[name], name)
+        self.assertEqual(len(current['tongxuan']), len(old['tongxuan']))
+        won = [model.settle(current, kills, digits)['tongxuan'] for digits, *_ in model.OUTCOMES]
+        self.assertEqual(sum(list(hit.values()) == [1] for hit in won), 8)
+        self.assertEqual(sum(list(hit.values()) == [2] for hit in won), 216)
+        self.assertEqual(sum(bool(hit) for hit in won), 224)
+
     def test_settlement_respects_multiplicity_and_ticket_order(self):
         self.picks.update(direct=['021'], group3=['002'], group6=['012'], oneD=[[0], [2], [0]],
                           guessOneD=[0, 2, 7], twoD=[['02'], ['00'], ['20']],
@@ -46,8 +60,8 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(r['killBySize'], expected_kills)
         self.assertTrue(r['bigSmall'] and r['parity'])
         self.assertEqual(r['hitGames'], [
-            '组选（三／六）', '定位胆 1D', '任选二 2D', '猜 1D', '猜 2D',
-            '通选', '和值', '包选（三／六）', '猜大小', '猜奇偶',
+            '组选三', '定位胆 1D', '任选二 2D', '猜 1D', '猜 2D',
+            '通选', '和值', '包选三', '猜大小', '猜奇偶',
         ])
         self.assertEqual(r['hitGames'], [item['name'] for item in r['playHits'] if item['hit']])
         self.assertTrue(all(item['detail'] for item in r['playHits'] if item['hit']))
@@ -100,7 +114,7 @@ class SyncTests(unittest.TestCase):
         past = [self.latest, self.next]
         earlier = build.record(self.next, 1, past, {})
         self.assertEqual(earlier['kind'], 'backtest')
-        self.assertEqual(earlier['prediction'], model.forecast(past[:1])[0])
+        self.assertEqual(earlier['prediction'], model.forecast(past[:1], model=model.LEGACY_MODEL)[0])
         self.assertEqual(build.record(self.latest, 0, past, {})['kind'], 'draw-only')
 
     def test_reject_reversed_dates(self):

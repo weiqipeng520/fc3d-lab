@@ -3,7 +3,7 @@
 import csv
 import shutil
 
-from model import MODEL, forecast, settle
+from model import LEGACY_MODEL, SUPPORTED_MODELS, forecast, settle
 from sync import DATA, ROOT, closed_days, load_draws, load_locks, next_target, read, write
 
 OUT = ROOT / '_site'
@@ -13,7 +13,7 @@ def record(draw, index, rows, locks):
     issue = draw['issue']
     lock = locks.get(issue)
     if lock:
-        if lock['model'] != MODEL:
+        if lock['model'] not in SUPPORTED_MODELS:
             raise ValueError(f'无法结算模型版本 {lock["model"]}')
         if lock['targetDate'] == draw['date']:
             kind = 'live'
@@ -21,7 +21,7 @@ def record(draw, index, rows, locks):
             kind = 'date-mismatch'
         picks, kills = lock['prediction'], lock['kill']
     elif index:
-        picks, kills = forecast(rows[:index])
+        picks, kills = forecast(rows[:index], model=LEGACY_MODEL)
         kind = 'backtest'
     else:
         return {'issue': issue, 'draw': draw, 'kind': 'draw-only'}

@@ -78,7 +78,8 @@ button:not(:disabled):hover, .text-button:hover { border-color: var(--mint); }
 h1 { font-size: clamp(40px, 6vw, 74px); line-height: 1.13; }
 h1 span { color: var(--acid); }
 .hero-copy p, .section-heading p { color: var(--muted); margin-top: 8px; }
-.hero-copy .text-button { margin-top: 18px; }
+.latest-actions, .result-switch { display: flex; flex-wrap: wrap; gap: 8px; }
+.latest-actions { margin-top: 18px; }
 .draw-terminal {
   position: relative;
   display: grid;
@@ -148,37 +149,53 @@ h1 span { color: var(--acid); }
 .status-no { color: var(--red); }
 .status-pending { color: var(--muted); }
 .history-summary { font-size: 13px; color: var(--muted); }
-.history-hits { min-width: 280px; max-width: 470px; white-space: normal; }
-.hit-summary { margin: 12px 0; padding: 12px; border: 1px solid #456250; background: #15231c; }
-.hit-summary h3 { margin: 0 0 9px; color: var(--mint); font-size: 14px; }
-.hit-summary.pending { color: var(--muted); font-size: 12px; }
-.hit-play-list { display: grid; gap: 5px; padding: 0; margin: 0; list-style: none; }
-.hit-play-list li { display: grid; grid-template-columns: minmax(100px, 150px) 1fr; gap: 8px; font-size: 12px; }
-.hit-play-list strong { color: var(--acid); }
-.hit-play-list span { color: var(--text); overflow-wrap: anywhere; }
-.kill-hit-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; }
-.kill-hit-list > strong { color: var(--red); }
-.kill-hit-chip { padding: 3px 7px; border: 1px solid #824b47; color: var(--red); background: #34211f; font-family: var(--mono); font-size: 11px; }
-.kill-summary { margin: 10px 0 0; font-size: 12px; }
-.kill-summary.hit { color: var(--red); }
-.kill-summary.miss { color: var(--mint); }
-#latest-hit-summary .hit-summary { margin-top: 13px; }
-#latest-hit-summary .hit-play-list li { grid-template-columns: 98px 1fr; font-size: 11px; }
-#latest-kill-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 7px; }
-#latest-kill-results:empty { display: none; }
-#latest-kill-results .kill-card { padding: 7px; }
-#latest-kill-results .kill-card h3, #latest-kill-results .status-ok, #latest-kill-results .status-no, #latest-kill-results .status-pending { font-size: 10px; }
-#latest-kill-results .number-list { gap: 3px; margin-top: 5px; }
-#latest-kill-results .number-chip { min-width: 24px; min-height: 25px; padding: 2px 5px; font-size: 11px; }
 .history-controls { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(100px, 20%) minmax(110px, 20%); gap: 8px; margin-block: 14px; }
 .history-controls label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
 .history-controls input, .history-controls select { width: 100%; min-height: 42px; padding: 7px 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
-.table-wrap { overflow-x: auto; border: 1px solid var(--line); }
-table { border-collapse: collapse; width: 100%; min-width: 500px; text-align: left; background: var(--surface); }
-th, td { padding: 8px 11px; border-bottom: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
-th { background: var(--raised); color: var(--muted); }
-tr:last-child td { border-bottom: 0; }
+.history-list, .hit-play-list { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.history-entry {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2.5fr);
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.history-draw { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 9px; }
+.history-date { display: block; flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.history-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.history-result {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px;
+  text-align: left;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+}
+.history-result strong { color: var(--mint); }
 .record-button { min-height: 36px; padding: 3px 6px; font-family: var(--mono); }
+.result-switch { margin-bottom: 12px; }
+.result-switch button[aria-pressed='true'] { border-color: var(--acid); color: var(--acid); }
+.result-note { margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+.hit-play-list li {
+  display: grid;
+  grid-template-columns: minmax(88px, 115px) minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.hit-play-list strong { color: var(--mint); }
+.play-breakdown { margin-top: 12px; }
+.play-breakdown summary { width: fit-content; padding: 7px 0; color: var(--mint); cursor: pointer; }
+.play-breakdown .prediction-grid { margin-top: 8px; }
 .draw-cell { display: flex; gap: 3px; }
 .mini-ball { display: grid; place-items: center; width: 23px; height: 23px; border: 1px solid #6c8152; color: var(--acid); font-family: var(--mono); }
 .pagination { justify-content: center; gap: 12px; padding-top: 14px; color: var(--muted); font-size: 13px; }
@@ -189,7 +206,6 @@ tr:last-child td { border-bottom: 0; }
 #record-content { padding: 13px; }
 .record-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 16px; color: var(--muted); font-size: 13px; }
 .record-meta strong { color: var(--acid); font: 700 29px/1 var(--mono); }
-.record-kill-heading { margin-block: 18px 8px; }
 
 @media (max-width: 620px) {
   .topbar { min-height: 64px; }
@@ -199,7 +215,7 @@ tr:last-child td { border-bottom: 0; }
   .hero-band { grid-template-columns: 1fr; }
   .hero-copy { min-width: 0; }
   .draw-terminal { padding: 13px; gap: 11px; }
-  #latest-kill-results { grid-template-columns: 1fr; }
+  .history-entry { grid-template-columns: minmax(0, 1fr); }
   .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-item:nth-child(2) { border-right: 0; }
   .summary-item:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
