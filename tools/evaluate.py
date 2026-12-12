@@ -5,7 +5,8 @@ import json
 from math import sqrt
 from statistics import mean, stdev
 
-from model import LEGACY_MODEL, TONGXUAN_COVERAGE, forecast_from_scores, position_scores, settle
+from model import (LEGACY_MODEL, MODEL, TONGXUAN_COVERAGE, TONGXUAN_MODEL,
+                   forecast_from_scores, position_scores, settle)
 from sync import BROADCAST_SOURCE, load_draws
 
 BLOCK = 100
@@ -70,7 +71,7 @@ def compare(rows, start, stop):
         scores = position_scores(history)
         old.append(score(*forecast_from_scores(scores, model=LEGACY_MODEL), digits))
         smooth.append(score(*smooth_forecast(history), digits))
-        coverage.append(score(*forecast_from_scores(scores), digits))
+        coverage.append(score(*forecast_from_scores(scores, model=TONGXUAN_MODEL), digits))
     old_clear = [mean(row['clear']) for row in old]
     smooth_clear = [mean(row['clear']) for row in smooth]
     old_summary, smooth_summary = summarize(old, old_clear), summarize(smooth, smooth_clear)
@@ -93,13 +94,51 @@ def compare(rows, start, stop):
     }
 
 
+def pair_hits(scores, digits, version):
+    picks, kills = forecast_from_scores(scores, model=version)
+    result = settle(picks, kills, digits)
+    return {
+        'twoD': sum(map(len, result['twoD'])),
+        'guessTwoD': sum(map(len, result['guessTwoD'].values())),
+        'direct': len(result['direct']),
+        'clear': [not result['killBySize'][str(size)] for size in range(1, 8)],
+    }
+
+
+def compare_pairs(rows, start):
+    """Count both winning periods and individual matches; they are not equivalent."""
+    stop = start + PERIOD
+    old, new = [], []
+    for index in range(start, stop):
+        scores = position_scores(rows[:index])
+        digits = rows[index]['digits']
+        old.append(pair_hits(scores, digits, TONGXUAN_MODEL))
+        new.append(pair_hits(scores, digits, MODEL))
+    report = {'from': rows[start]['issue'], 'through': rows[stop - 1]['issue'], 'count': PERIOD}
+    for name in ('twoD', 'guessTwoD'):
+        before, after = ([row[name] for row in group] for group in (old, new))
+        report[name] = {
+            'v3Periods': sum(map(bool, before)), 'v4Periods': sum(map(bool, after)),
+            'v3Matches': sum(before), 'v4Matches': sum(after),
+            'difference95': interval([bool(b) - bool(a) for a, b in zip(before, after)]),
+        }
+    report['direct'] = sum(row['direct'] for row in new)
+    report['clear'] = [sum(flags) for flags in zip(*(row['clear'] for row in new))]
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--through', required=True, help='最后一个纳入回测的已确认期号')
+    parser.add_argument('--pairs', action='store_true', help='对照第三、四版的两位玩法（六段各一千期）')
     args = parser.parse_args()
     rows = [row for row in load_draws() if row['issue'] <= args.through and row['source'] != BROADCAST_SOURCE]
-    if not rows or rows[-1]['issue'] != args.through or len(rows) < 3 * PERIOD:
+    if not rows or rows[-1]['issue'] != args.through or len(rows) < (7 if args.pairs else 3) * PERIOD:
         parser.error('需要有效的已确认截止期号和足够的历史样本')
+    if args.pairs:
+        periods = [compare_pairs(rows, i) for i in range(len(rows) - 6 * PERIOD, len(rows), PERIOD)]
+        print(json.dumps({'periods': periods, 'fairClear': FAIR_CLEAR}, indent=2))
+        return
     periods = [compare(rows, len(rows) - 2 * PERIOD, len(rows) - PERIOD), compare(rows, len(rows) - PERIOD, len(rows))]
     report = {
         'blockSize': BLOCK,

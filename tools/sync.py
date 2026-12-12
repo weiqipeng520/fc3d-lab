@@ -6,6 +6,7 @@ import math
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, time, timedelta, timezone
@@ -84,8 +85,15 @@ def validate_sequence(rows):
 
 def fetch(url):
     request = urllib.request.Request(url, headers={'User-Agent': 'fc3d-lab archive/1.0', 'Accept': 'application/json,text/html'})
-    with urllib.request.urlopen(request, timeout=12) as response:
-        return response.read().decode('utf-8-sig')
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(request, timeout=12) as response:
+                return response.read().decode('utf-8-sig')
+        except (TimeoutError, urllib.error.URLError) as exc:
+            # urlopen wraps connection timeouts; response.read raises them directly.
+            if attempt or not isinstance(getattr(exc, 'reason', exc), TimeoutError):
+                raise
+            print(f'{request.host} 请求超时，重试一次', file=sys.stderr)
 
 
 def fetch_page(page):

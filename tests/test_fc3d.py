@@ -2,8 +2,10 @@ import sys
 import tempfile
 import unittest
 from datetime import date, datetime
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import build
@@ -26,7 +28,7 @@ class ForecastTests(unittest.TestCase):
     def test_tongxuan_covers_distinct_outcomes_with_same_candidate_count(self):
         history = [{'digits': [2, 1, 4]}, {'digits': [8, 1, 9]}] * 45
         old, old_kills = model.forecast(history, model=model.LEGACY_MODEL)
-        current, kills = model.forecast(history)
+        current, kills = model.forecast(history, model=model.TONGXUAN_MODEL)
         self.assertEqual(kills, old_kills)
         self.assertEqual(old.keys(), current.keys())
         for name in old.keys() - {'tongxuan'}:
@@ -36,6 +38,30 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(sum(list(hit.values()) == [1] for hit in won), 8)
         self.assertEqual(sum(list(hit.values()) == [2] for hit in won), 216)
         self.assertEqual(sum(bool(hit) for hit in won), 224)
+
+    def test_pair_coverage_at_fixed_counts(self):
+        for history in ([], [{'digits': [9, 8, 7]}, {'digits': [3, 5, 1]}] * 42):
+            old, old_kills = model.forecast(history, model=model.TONGXUAN_MODEL)
+            current, kills = model.forecast(history)
+            self.assertEqual(kills, old_kills)
+            self.assertEqual(old.keys(), current.keys())
+            for key in old.keys() - {'twoD', 'guessTwoD'}:
+                self.assertEqual(current[key], old[key], key)
+            self.assertEqual(current['guessTwoD']['same'], old['guessTwoD']['same'])
+            self.assertEqual([len(set(group)) for group in current['twoD']], [8, 8, 8])
+            different = current['guessTwoD']['different']
+            self.assertEqual(len(set(different)), 6)
+            self.assertTrue(all(a < b for a, b in different))
+            for picks in (old, current):
+                results = [model.settle(picks, kills, digits) for digits, *_ in model.OUTCOMES]
+                fixed = [sum(map(len, r['twoD'])) for r in results]
+                guessed = [sum(map(len, r['guessTwoD'].values())) for r in results]
+                self.assertEqual((sum(fixed), sum(guessed)), (240, 436))
+                if picks is current:
+                    self.assertEqual(sum(map(bool, fixed)), 240)
+                    self.assertEqual(sum(map(bool, guessed)), 415)
+                else:
+                    self.assertEqual(sum(map(bool, guessed)), 352)
 
     def test_settlement_respects_multiplicity_and_ticket_order(self):
         self.picks.update(direct=['021'], group3=['002'], group6=['012'], oneD=[[0], [2], [0]],
@@ -82,6 +108,19 @@ class SyncTests(unittest.TestCase):
         self.latest = sync.checked_draw('2026327', '2026-12-07', [7, 6, 8], '中国福彩网')
         self.next = sync.checked_draw('2026328', '2026-12-08', [0, 2, 0], '中国福彩网')
 
+    def test_fetch_retries_only_timeouts_and_only_once(self):
+        with patch('urllib.request.urlopen', side_effect=[URLError(TimeoutError()), BytesIO(b'OK')]) as get:
+            self.assertEqual(sync.fetch(sync.JS), 'OK')
+            self.assertEqual(get.call_count, 2)
+        with patch('urllib.request.urlopen', side_effect=TimeoutError()) as get:
+            with self.assertRaises(TimeoutError):
+                sync.fetch(sync.JS)
+            self.assertEqual(get.call_count, 2)
+        with patch('urllib.request.urlopen', side_effect=HTTPError(sync.CWL, 403, 'Forbidden', {}, None)) as get:
+            with self.assertRaises(HTTPError):
+                sync.fetch(sync.CWL)
+            self.assertEqual(get.call_count, 1)
+
     def test_repeat_and_result_leave_the_lock_unchanged(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(sync, 'LOCKS', Path(folder)):
             now = datetime(2026, 12, 8, 20, 29, tzinfo=sync.BEIJING)
@@ -109,6 +148,16 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(sync.next_target(self.latest, {date(2026, 12, 8)}), ('2026328', date(2026, 12, 9)))
         year_end = {**self.latest, 'date': '2026-12-31'}
         self.assertEqual(sync.next_target(year_end, set()), ('2027001', date(2027, 1, 1)))
+
+    def test_existing_model_versions_settle_saved_candidates(self):
+        for version in (model.LEGACY_MODEL, model.TONGXUAN_MODEL, model.MODEL):
+            picks, kills = model.forecast([self.latest], model=version)
+            lock = {'model': version, 'targetDate': self.next['date'], 'prediction': picks,
+                    'kill': kills, 'lockedAt': '2026-12-08T01:20:00Z', 'digest': 'test'}
+            with patch.object(build, 'forecast', side_effect=AssertionError('locked draw re-forecast')):
+                row = build.record(self.next, 1, [self.latest, self.next], {self.next['issue']: lock})
+            self.assertEqual(row['kind'], 'live')
+            self.assertEqual(row['result'], model.settle(picks, kills, self.next['digits']))
 
     def test_backtest_uses_only_earlier_draws(self):
         past = [self.latest, self.next]

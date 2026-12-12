@@ -4,8 +4,9 @@ from itertools import combinations, product
 from math import prod
 
 LEGACY_MODEL = 'position-frequency-v2'
-MODEL = 'position-frequency-v3'
-SUPPORTED_MODELS = frozenset({LEGACY_MODEL, MODEL})
+TONGXUAN_MODEL = 'position-frequency-v3'
+MODEL = 'position-frequency-v4'
+SUPPORTED_MODELS = frozenset({LEGACY_MODEL, TONGXUAN_MODEL, MODEL})
 POSITIONS = ((0, 1), (0, 2), (1, 2))
 TRACTORS = frozenset(str(n) + str(n + 1) + str(n + 2) for n in range(8))
 TRACTORS |= frozenset(text[::-1] for text in TRACTORS)
@@ -55,6 +56,28 @@ def ranked(values, score):
     return sorted(values, key=lambda value: (-round(score(value), 12), value))
 
 
+def positioned_pairs(scores, orders, separate):
+    groups = []
+    for left, right in POSITIONS:
+        if separate:
+            # Each position occurs in two groups. Give them disjoint rank parities
+            # so no outcome matches tickets in both groups (01, 12, 20 cycle).
+            side = 0 if right == left + 1 else 1
+            pairs = product(orders[left][side::2], orders[right][1 - side::2])
+        else:
+            pairs = product(range(10), repeat=2)
+        best = ranked(pairs, lambda pair: scores[left][pair[0]] * scores[right][pair[1]])[:8]
+        groups.append([f'{a}{b}' for a, b in best])
+    return groups
+
+
+def different_pairs(order):
+    # Three disjoint pairs and a separate triangle. Only three endpoints also
+    # have doubles, limiting overlaps without buying more combinations.
+    pairs = list(zip(order[:3], order[4:7])) + list(combinations(order[7:], 2))
+    return [f'{min(a, b)}{max(a, b)}' for a, b in pairs]
+
+
 def forecast(history, model=MODEL):
     return forecast_from_scores(position_scores(history), model)
 
@@ -62,7 +85,7 @@ def forecast(history, model=MODEL):
 def forecast_from_scores(scores, model=MODEL):
     if model not in SUPPORTED_MODELS:
         raise ValueError(f'未知模型 {model}')
-    positional = [ranked(range(10), values.__getitem__)[:4] for values in scores]
+    orders = [ranked(range(10), values.__getitem__) for values in scores]
     presence = [1 - prod(1 - values[digit] for values in scores) for digit in range(10)]
     digit_order = ranked(range(10), presence.__getitem__)
     combos = sorted(OUTCOMES, key=lambda row: (-round(prod(scores[pos][d] for pos, d in enumerate(row[0])), 12), row[1]))
@@ -85,24 +108,21 @@ def forecast_from_scores(scores, model=MODEL):
         if text in TRACTORS:
             tractors.append(text)
 
-    two_d = []
-    for left, right in POSITIONS:
-        pairs = ranked(product(range(10), repeat=2), lambda pair: scores[left][pair[0]] * scores[right][pair[1]])
-        two_d.append([''.join(map(str, pair)) for pair in pairs[:8]])
     favored = digit_order[:4]
     ranked_numbers = [row[1] for row in combos]
     picks = {
         'direct': ranked_numbers[:12],
         'group3': list(grouped[2])[:8],
         'group6': list(grouped[3])[:8],
-        'oneD': positional,
+        'oneD': [order[:4] for order in orders],
         'guessOneD': favored,
-        'twoD': two_d,
+        'twoD': positioned_pairs(scores, orders, separate=model == MODEL),
         'guessTwoD': {
             'same': [str(digit) * 2 for digit in favored],
-            'different': [f'{a}{b}' for a, b in combinations(sorted(favored), 2)],
+            'different': (different_pairs(digit_order) if model == MODEL else
+                          [f'{a}{b}' for a, b in combinations(sorted(favored), 2)]),
         },
-        'tongxuan': tongxuan_picks(ranked_numbers) if model == MODEL else ranked_numbers[:8],
+        'tongxuan': ranked_numbers[:8] if model == LEGACY_MODEL else tongxuan_picks(ranked_numbers),
         'sum': ranked(totals, totals.__getitem__)[:6],
         'bao3': list(grouped[2].values())[:6],
         'bao6': list(grouped[3].values())[:6],
